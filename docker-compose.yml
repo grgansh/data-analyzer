@@ -1,0 +1,17 @@
+services:
+  ml-dataset-analyzer:
+    build: .
+    container_name: ml-dataset-analyzer
+    environment:
+      - OPENAI_API_KEY=your-openai-api-key-here
+      # Add your custom environment variables here
+    stdin_open: true
+    ports:
+      - "5000"
+    tty: true
+    networks:
+      - agents-net
+
+networks:
+  agents-net:
+    external: true
