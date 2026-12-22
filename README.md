@@ -1,239 +1,97 @@
-# A2A Agent Template
+# ML Dataset Analyzer Agent
 
-This is a reusable template for creating A2A (Agent2Agent) agents. It provides a complete structure that can be customized for any type of agent by replacing placeholders with your specific implementation.
+An AI agent that checks whether a dataset is ready for machine learning. Send it CSV or JSON data and it reports missing values, duplicates, outliers and imbalance in sensitive columns, with a score from 0 to 100 and suggested fixes.
 
-## Quick Start
+Built with Python, Pandas, the OpenAI API (GPT-4o tool calling) and the A2A (Agent2Agent) protocol.
 
-1. **Copy the template:**
-   ```bash
-   cp -r a2a-agent-template your-agent-name
-   cd your-agent-name
-   ```
+## How it works
 
-2. **Replace all placeholders** (see Customization Guide below)
+1. The A2A server receives a message containing a dataset.
+2. GPT-4o calls the `analyze_dataset` tool.
+3. Pandas computes the checks and the score.
+4. The agent returns a written answer based on the result.
 
-3. **Implement your toolset** in `src/agent_toolset.py`
+If the OpenAI call fails, a basic fallback analysis runs locally. It only covers `income` and `gender` fields in JSON input.
 
-4. **Install and run:**
-   ```bash
-   pip install -e .
-   python -m src --host localhost --port 5000
-   ```
+## Scoring
 
-## Template Structure
+The score starts at 100. A dataset scoring 70 or more is marked ML-safe.
 
-```
-a2a-agent-template/
-├── src/
-│   ├── __init__.py              # Package initialization
-│   ├── __main__.py              # Main entry point with placeholders
-│   ├── openai_agent.py          # Agent configuration
-│   ├── openai_agent_executor.py # OpenAI executor (ready to use)
-│   └── agent_toolset.py         # Your custom toolset implementation
-├── .gitignore                   # Python gitignore
-├── pyproject.toml               # Project configuration with placeholders
-├── Dockerfile                   # Docker configuration
-├── docker-compose.yml           # Docker Compose with placeholders
-└── README.md                    # This file
-```
+| Check | Condition | Penalty |
+|---|---|---|
+| Missing values | above 10% | -30 |
+| Missing values | above 5%, up to 10% | -15 |
+| Outliers (1.5 x IQR) | average above 10% across numeric columns | -25 |
+| Imbalance | most common value over 3x the least common | -20 |
+| Duplicate rows | above 5% | -15 |
 
-## Customization Guide
+The imbalance check looks at columns whose names contain `gender`, `sex`, `race` or `age`.
 
-### Required Placeholders to Replace
+## Example
 
-Replace these placeholders throughout the template files:
+Input:
 
-#### Basic Agent Information
-- `ML-Dataset-Analyzer` - Your agent's name (e.g., "a2a-weather-agent")
-- `🚀 Analyzes datasets for ML readiness - bias, outliers, quality, safety score` - Brief description of your agent
-- `ml-dataset-analyzer` - Docker container name
-- `{{AGENT_PORT}}` - Default port (e.g., 5000)
-- `{{AGENT_DEFAULT_PORT}}` - Default port as integer (e.g., 5000)
-
-#### Agent Skills & Capabilities
-- `dataset_analysis` - Unique skill identifier (e.g., 'weather_agent')
-- `Dataset ML Safety Analysis` - Human-readable skill name (e.g., 'Weather Agent')
-- `Checks if datasets are safe for machine learning by detecting bias, outliers, and quality issues` - What your agent does
-- `["ml", "data", "bias", "outliers", "quality"]` - List of tags (e.g., ['weather', 'forecast', 'temperature'])
-- `["Analyze this CSV for ML safety", "Check dataset for bias and outliers", "Is this data ready for machine learning?"]` - List of usage examples
-
-#### Toolset Configuration
-- `dataset_toolset` - Your toolset module name (e.g., "weather_toolset")
-- `DatasetToolset` - Your toolset class name (e.g., "WeatherToolset")
-- `ML Dataset Analysis Toolset - Safety, Bias, Outliers Detection` - Brief description of your toolset
-
-#### System Prompt
-- `You are ML-Dataset-Analyzer, an expert AI agent that analyzes raw datasets for machine learning readiness.
-
-Your core capabilities:
-1. Load CSV/JSON datasets from text input
-2. Calculate ML Safety Score (0-100)
-3. Detect bias in sensitive columns (gender, race, age)
-4. Find outliers that ruin model training
-5. Check data quality (missing, duplicates)
-6. Provide actionable recommendations
-
-ALWAYS use analyze_dataset() tool when users provide:
-- CSV data ("name,age,salary\nJohn,30,50000")
-- JSON data
-- Ask about data quality/ML readiness
-- Mention bias, outliers, cleaning
-
-Example usage:
-User: "Is this dataset safe for ML? name,age,salary\nJohn,30,50000"
-→ Call analyze_dataset(dataset="name,age...")
-
-Be precise, technical, and provide clear ML recommendations.` - The full system prompt for your agent
-
-### Step-by-Step Customization
-
-1. **Find and Replace Placeholders:**
-   ```bash
-   # Use your editor's find/replace or sed commands
-   find . -name "*.py" -o -name "*.toml" -o -name "*.yml" -o -name "*.md" | xargs sed -i 's/ML-Dataset-Analyzer/my-cool-agent/g'
-   ```
-
-2. **Update pyproject.toml:**
-   - Add your specific dependencies
-   - Update name, description, and version
-
-3. **Implement agent_toolset.py:**
-   - Replace the sample functions with your actual tools
-   - Add required imports and dependencies
-   - Implement your business logic
-
-4. **Update the system prompt:**
-   - Define what your agent does
-   - Specify how it should behave
-   - List available functions and their purposes
-
-### Example Customization
-
-Here's how to create a weather agent:
-
-```python
-# In src/agent_toolset.py
-class WeatherToolset:
-    """Weather information and forecasting toolset"""
-
-    def __init__(self):
-        self.api_key = os.getenv('WEATHER_API_KEY')
-
-    async def get_weather(self, location: str, units: str = "metric") -> str:
-        """Get current weather for a location"""
-        # Your weather API implementation
-        pass
-
-    async def get_forecast(self, location: str, days: int = 5) -> str:
-        """Get weather forecast for a location"""
-        # Your forecast implementation
-        pass
-
-    def get_tools(self) -> dict[str, Any]:
-        return {
-            'get_weather': self,
-            'get_forecast': self,
-        }
+```csv
+age,income,gender
+22,25000,male
+25,,male
+31,42000,male
+28,39000,male
+28,39000,male
+45,,female
 ```
 
-## Environment Variables
+Output of the analysis tool:
 
-The template requires these environment variables:
+```json
+{
+  "is_ml_safe": false,
+  "safety_score": 10.0,
+  "summary": {
+    "rows": 6,
+    "cols": 3,
+    "missing_pct": 11.1,
+    "duplicates": 1,
+    "memory_mb": 0.0
+  },
+  "issues": [
+    "Missing data: 11.1%",
+    "Outliers: ['age', 'income']",
+    "Bias: ['gender: 5.0x imbalance']"
+  ],
+  "recommendations": [
+    "✅ Impute or drop missing values",
+    "✅ Clip/winsorize outliers",
+    "✅ Balance sensitive attributes"
+  ],
+  "status": "success"
+}
+```
 
-- `OPENAI_API_KEY` - Required for OpenAI integration
-- Add your custom environment variables as needed
+## Run it
 
-## Docker Support
-
-The template includes Docker support:
+Requires Python 3.10 or later and an OpenAI API key.
 
 ```bash
-# Build and run with Docker
-docker-compose up
-
-# Or build manually
-docker build -t your-agent-name .
-docker run -p 5000:5000 -e OPENAI_API_KEY=your-key your-agent-name
+git clone https://github.com/grgansh/data-analyzer.git
+cd data-analyzer
+pip install -e .
 ```
 
-## Dependencies
+Create a `.env` file:
 
-Core dependencies (already included):
-- `a2a-sdk>=0.3.0` - A2A framework
-- `openai>=1.57.0` - OpenAI integration
-- `pydantic>=2.11.4` - Data validation
-- `click>=8.1.8` - CLI interface
-- `uvicorn>=0.34.2` - ASGI server
-
-Add your specific dependencies to `pyproject.toml` and `Dockerfile`.
-
-## Testing Your Agent
-
-1. **Start the agent:**
-   ```bash
-   python -m src --host localhost --port 5000
-   ```
-
-2. **Test with curl:**
-   ```bash
-   curl -X POST http://localhost:5000/agent/message \\
-        -H "Content-Type: application/json" \\
-        -d '{"message": "Test message"}'
-   ```
-
-3. **Integration with A2A network:**
-   - Register your agent with the A2A network
-   - Test agent-to-agent communication
-
-## Advanced Customization
-
-### Custom Response Models
-
-Define Pydantic models for structured responses:
-
-```python
-class WeatherResponse(BaseModel):
-    location: str
-    temperature: float
-    humidity: int
-    description: str
+```
+OPENAI_API_KEY=your-key
 ```
 
-### Multiple Tools
+Start the server:
 
-Add multiple functions to your toolset:
-
-```python
-def get_tools(self) -> dict[str, Any]:
-    return {
-        'function1': self,
-        'function2': self,
-        'function3': self,
-    }
+```bash
+python -m src --host localhost --port 5000
 ```
 
-### Custom Error Handling
+## Limitations
 
-Implement proper error handling in your toolset methods:
-
-```python
-async def your_function(self, param: str) -> str:
-    try:
-        # Your logic here
-        return result
-    except SpecificError as e:
-        return f"Specific error: {str(e)}"
-    except Exception as e:
-        return f"General error: {str(e)}"
-```
-
-## Troubleshooting
-
-- **Import errors:** Check that all placeholders are replaced correctly
-- **Missing dependencies:** Update pyproject.toml and Dockerfile
-- **Port conflicts:** Change the port in docker-compose.yml and __main__.py
-- **OpenAI errors:** Verify OPENAI_API_KEY is set correctly
-
-## Contributing
-
-This template is based on the a2a-translator agent structure. Improvements and suggestions are welcome!
+- CSV input is limited to the first 5,000 rows.
+- Outliers are checked in the first 5 numeric columns only.
+- The imbalance check on a numeric column such as `age` compares individual values, not age groups.
