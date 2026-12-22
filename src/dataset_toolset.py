@@ -51,7 +51,7 @@ class DatasetToolset:
             return {"error": "Cannot load dataset"}
         
         missing_pct = df.isnull().sum().mean() / len(df) * 100
-        dups = df.duplicated().sum()
+        dups = int(df.duplicated().sum())
         
         return {
             "rows": len(df),
